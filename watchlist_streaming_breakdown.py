@@ -27,6 +27,11 @@ import time
 import requests
 from collections import defaultdict, Counter
 from pathlib import Path
+import os
+from dotenv import load_dotenv
+
+# load .env file with API key value. Will not error if .env is missing
+load_dotenv()
 
 MAJOR_SERVICES = [
     "Netflix",
@@ -172,10 +177,21 @@ def read_imdb_watchlist_csv(path: Path):
 def main():
     parser = argparse.ArgumentParser(description="Break down watchlist by streaming service (US).")
     parser.add_argument("--csv", required=True, help="Path to IMDb watchlist CSV export")
-    parser.add_argument("--api-key", required=True, help="Watchmode API key")
+    parser.add_argument(
+        "--api-key",
+        required=False,
+        help="Watchmode API key (or set WATCHMODE_API_KEY in .env)"
+    )
     parser.add_argument("--region", default="US", help="Region code (default: US)")
     parser.add_argument("--outdir", default=".", help="Output directory")
+   
     args = parser.parse_args()
+
+    api_key = args.api_key or os.getenv("WATCHMODE_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "No API key provided. Use --api-key or set WATCHMODE_API_KEY in a .env file."
+        )
 
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -185,7 +201,7 @@ def main():
     print(f"Loaded {len(watchlist)} titles.")
 
     print("Fetching source list and building maps...")
-    id_to_name, name_to_ids = build_source_name_map(args.api_key)
+    id_to_name, name_to_ids = build_source_name_map(api_key)
 
     # Build set of target source IDs for the major services (normalized)
     target_service_names = set(MAJOR_SERVICES)
@@ -214,12 +230,12 @@ def main():
         imdb_id = row["imdb_id"]
         title = row["title"]
         try:
-            title_id = get_title_id_from_imdb(args.api_key, imdb_id)
+            title_id = get_title_id_from_imdb(api_key, imdb_id)
             if not title_id:
                 print(f"[{idx}/{len(watchlist)}] {title} ({imdb_id}): no Watchmode match")
                 continue
 
-            sources = get_sources_for_title(args.api_key, title_id, region=args.region)
+            sources = get_sources_for_title(api_key, title_id, region=args.region)
             matched = False
             for s in sources:
                 src_id = s.get("source_id")
